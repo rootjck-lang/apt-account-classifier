@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지출계정 판별기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 관리사무소 실무 도구, 차분하고 정확한 결재서류 톤
+   IDEA: 지출결의서 한 장. 단계를 밟으면 계정 도장이 찍힌다
+   PICTURE: 단계형 질문 카드 + 결과 판정 도장
+   COLOUR and TYPE: 흰 바탕, 먹색, 장충금=청회 #2e6f8e, 수선유지비=황토 #9a6400, 판단유보=적 #e3120b / Noto Serif KR 제목 + Noto Sans KR
+   LAYOUT: 한 칼럼 760px, 상단 제목·칩, 질문 카드, 결과, 최근 판정 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef0);--mut:light-dark(#5b6670,#9fb0ba);
+--pan:light-dark(#e3ecf0,#18262e);--line:light-dark(#cfdbe1,#2a3b45);
+--lt:light-dark(#2e6f8e,#6fb3d4);--sy:light-dark(#9a6400,#e0a640);--hd:light-dark(#e3120b,#ff6b5f);--ex:light-dark(#555,#aaa);--gm:light-dark(#6b4f8a,#b89be0);--card:light-dark(#fff,#132028)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px) 64px}
+.tab{display:inline-block;background:var(--hd);color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:2px}
+h1{font:700 clamp(28px,5vw,40px)/1.15 "Noto Serif KR",serif;margin:14px 0 10px;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 14px;font-size:15px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.chip{font-size:14px;padding:4px 12px;border-radius:999px;border:1.5px solid currentColor;font-weight:500}
+.c-lt{color:var(--lt)}.c-gm{color:var(--gm)}.c-sy{color:var(--sy)}.c-hd{color:var(--hd)}.c-ex{color:var(--ex)}
+.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--ink);padding:clamp(18px,3vw,28px);border-radius:2px}
+.prog{display:flex;gap:4px;margin-bottom:16px}.prog i{flex:1;height:4px;background:var(--line);border-radius:2px}.prog i.on{background:var(--ink)}
+.q{font-weight:700;font-size:19px;margin:0 0 6px}.hint{color:var(--mut);font-size:14px;margin:0 0 14px}
+input[type=text],input[type=number],select{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1.5px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--lt);outline-offset:1px}
+.opts{display:grid;gap:8px}
+.opt{display:block;width:100%;text-align:start;font:inherit;padding:12px 14px;min-height:44px;border:1.5px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer}
+.opt:hover{border-color:var(--ink)}.opt b{display:block}.opt small{color:var(--mut);font-size:13.5px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.btn{font:inherit;font-weight:700;min-height:44px;padding:10px 22px;border-radius:4px;border:0;background:var(--lt);color:#fff;cursor:pointer}
+.btn.g{background:transparent;color:var(--ink);border:1.5px solid var(--line);font-weight:500}
+.btn:disabled{opacity:.45;cursor:default}
+.ex{font-size:13.5px;color:var(--mut);margin-top:10px}.ex button{font:inherit;color:var(--lt);background:none;border:0;padding:4px 2px;cursor:pointer;text-decoration:underline}
+.verdict{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.stamp{font:700 22px/1.2 "Noto Serif KR",serif;padding:10px 18px;border:3px double currentColor;border-radius:4px;transform:rotate(-2deg)}
+.acct{font-size:15px}.acct b{font-size:17px}
+.lead{font-size:17px;margin:6px 0 16px}
+h3{font-size:15px;margin:18px 0 6px;padding-top:12px;border-top:1px solid var(--line)}
+ul{margin:0;padding-inline-start:20px}li{margin:3px 0}
+.chk li{list-style:none;margin-inline-start:-20px}.chk li::before{content:"☐ ";color:var(--mut)}
+.warn{background:var(--pan);padding:10px 14px;border-radius:4px;font-size:14.5px;margin-top:12px}
+.hist{margin-top:28px}.hist h2{font-size:16px;margin:0 0 8px}
+.hist table{width:100%;border-collapse:collapse;font-size:14px}.hist td,.hist th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.hist th{color:var(--mut);font-weight:500}
+.foot{margin-top:28px;font-size:13px;color:var(--mut)}
+.tag{font-size:12.5px;padding:1px 7px;border-radius:3px;background:var(--pan);margin-inline-start:4px;white-space:nowrap}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:4.5em;margin-inline-start:-5em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.stamp{animation:st .35s ease-out}@keyframes st{from{transform:scale(1.4) rotate(-6deg);opacity:0}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+<span class="tab">신흥대림아파트 관리사무소</span>
+<h1>이 지출, 어느 계정으로 처리할까요?</h1>
+<p class="sub">2026-12 정기조정 장기수선계획(2026.11.19 의결)·관리규약(2023.11.16)·공동주택관리법령(2026.7.30 기준) 반영</p>
+<div class="chips"><span class="chip c-lt">장기수선충당금</span><span class="chip c-sy">수선유지비</span><span class="chip c-hd">판단유보</span><span class="chip c-gm">관리비(다른 비목)</span><span class="chip c-ex">관리비 외</span></div>
+<div class="card" id="card"></div>
+<div class="hist" id="hist"></div>
+<p class="foot">판정은 업무 보조용입니다. 최종 집행은 입주자대표회의 의결·회계감사 기준에 따릅니다. 장충금 소액지출 한도: 1회 500만원(VAT 별도)·연 5,000만원(장기수선계획서 총론).</p>
+</div>
+<script>
+{
+const Y=new Date().getFullYear();
+const won=n=>n==null?'미입력':n.toLocaleString('ko-KR')+'원';
+const jo=(w,a,b)=>{const c=w.charCodeAt(w.length-1);return w+((c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28)?a:b)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* t: auto=전면 외 보수 자율(부분품 수선유지비) / both=부분수선 포함 / part=부분수선만 / unit=최소단위 1개 / elev=승강기 */
+const I=[
+['방수','지붕','옥상방수 방수 누수 옥상 우레탄',2031,null,'auto','한 개 동 이상(또는 구분된 지붕 공간) 전부 방수','일부 보수(크랙·부분 방수)'],
+['금속기와 잇기','지붕','금속기와 기와 지붕',2034,2030,'both','한 개 동 이상 지붕 전부 교체','한 개 동 지붕 일부 수리'],
+['아스팔트 슁글 잇기','지붕','슁글 싱글 지붕',2035,2030,'both','한 개 동 이상 지붕 전부 교체','한 개 동 지붕 일부 수리'],
+['외부 페인트칠','건물외부','외벽 외부도장 도장 페인트 재도장 외부',2031,null,'auto','한 개 동 외부 전체 또는 한쪽 면 전체 재도장','한쪽 면 일부 면적 재도장'],
+['출입문(자동문)','건물외부','자동문 출입문 공동현관문 현관문',2034,null,'auto','한 개소 출입문 교체','모터·컨트롤러·레일·롤러·벨트·센서 등 부품 교체'],
+['내부 페인트칠','건물내부','내부도장 계단실 복도 도장 페인트',2031,null,'auto','한 개 동 내부 전부 재도장','한 동·한 라인 일부 면적 재도장'],
+['지하주차장 바닥','건물내부','지하주차장 에폭시 하드너 주차선 바닥',2033,2030,'both','구분된 지하주차장 전체 시공','바닥 일부 보수·주차선 도색'],
+['발전기','예비전원','발전기 비상발전기',2035,2030,'both','발전기 전체 교체','부분품 교체·보수'],
+['예비전원 배전반','예비전원','발전기 배전반 비상배전반',2035,2030,'both','배전반 전체 교체','ACB·보호계전기(UVR·OCR·OCGR) 등 부분품 교체'],
+['변압기','변전설비','변압기 트랜스',2030,null,'auto','변압기(반) 1대(면) 이상 교체','일부분 수리'],
+['수전반','변전설비','수전반 LBS MOF VCB 차단기',2032,null,'auto','LBS·MOF·VCB(반) 1면 이상 교체','LBS·MOF·VCB 일부분 교체·수리'],
+['배전반','변전설비','배전반 ACB ATS 정류기',2032,null,'auto','ACB·ATS·정류기(반) 1면 이상 교체','일부분 교체·수리'],
+['감지기','자동화재감지설비','감지기 연기감지기 열감지기 화재감지기',null,null,'unit','최소단위 1개(1개 교체도 전면교체)',''],
+['수신반','자동화재감지설비','수신기 수신반 화재수신기',2037,null,'auto','수신반 교체(전체 또는 개별)','회로기판·배터리·릴레이 등 교체'],
+['소화펌프','소화설비','소화펌프 소방펌프 스프링클러펌프 주펌프 충압펌프',2033,null,'auto','펌프·전동기(스프링클러 밸브) 1대 이상 교체','펌프·전동기 부분품(씰·베어링 등) 교체'],
+['스프링클러 헤드','소화설비','스프링클러 헤드',null,null,'unit','최소단위 1개(1개 교체도 전면교체)',''],
+['소화수관(강관)','소화설비','소화수관 소방배관 소화배관',2034,null,'auto','수직배관 1개 라인 또는 구분된 공간 수평배관 교체','수직배관 일부·수평배관 일부 교체·보수'],
+['승강기 기계장치','승강기','승강기 엘리베이터 권상기 전동기 기계장치 브레이크',2027,null,'elev','개별 기계장치 1개 이상 교체','일부분 교체·수리'],
+['승강기 와이어로프·시브','승강기','와이어로프 로프 시브 도르래 쉬브',2027,null,'elev','로프 1개조·도르래 1개 이상 교체','로프 커팅 등'],
+['승강기 제어반','승강기','제어반 인버터 PCB ARD 승강기',2027,null,'elev','제어반 전체·CPU·인버터·ARD 등 교체','릴레이·스위치·전자접촉기 등 일부 교체'],
+['승강기 조속기','승강기','조속기 거버너',2027,null,'elev','조속기 교체','조속기 스위치 등 일부 교체'],
+['승강기 문 개폐장치','승강기','도어 도어모터 도어센서 카도어 승강기문',2027,null,'elev','카 도어 구동장치·제어장치 교체','도어스위치·벨트·체인 등 일부 교체'],
+['피뢰설비','피뢰·옥외전등','피뢰침 피뢰설비 접지',null,2033,'part','','부분수선'],
+['보안등','피뢰·옥외전등','보안등 가로등 외등',2030,null,'auto','보안등 1개소 이상 교체','안정기·램프·누전차단기 등 교체'],
+['앰프 및 스피커','통신·방송','앰프 스피커 방송 확성기 비상방송',2031,null,'auto','방송설비 랙 구성요소 1개·스피커 1대 이상 교체','구성요소 일부 수리'],
+['방송수신 공동설비','통신·방송','안테나 헤드앤드 TV 공시청 방송수신',2031,null,'auto','안테나 또는 헤드앤드 1대 이상 교체','구성품 일부 교체·수리'],
+['동력반','기계실','동력반 MCC 기계실',2031,null,'auto','동력반 1개소 이상 교체','일부분 교체·수리'],
+['CCTV 감시반(모니터)','보안·방범','모니터 감시반 CCTV',2031,null,'auto','모니터 1대 이상 교체','모니터 일부 수리'],
+['CCTV 녹화장치','보안·방범','녹화기 NVR DVR 녹화장치 하드',2031,null,'auto','녹화장치 1대 이상 교체','녹화장치 일부 교체·수리(HDD 등)'],
+['CCTV 카메라·침입탐지','보안·방범','CCTV 카메라 cctv 영상정보처리기기 침입탐지',2031,null,'auto','카메라·침입탐지·케이블 1대(조) 이상 교체','일부분 교체·수리'],
+['홈네트워크기기','홈네트워크','로비폰 인터폰 월패드 원격검침 전자출입 무인택배 차량출입',2032,null,'auto','전송장치·전자출입·차량출입·무인택배함 개소별 교체','기기 일부 교체·수리'],
+['단지공용시스템장비','홈네트워크','서버 스위치 백본 홈네트워크서버',2032,null,'auto','통합관리서버·스위치 등 교체','서버 일부 교체·수리'],
+['급수펌프','급수설비','급수펌프 부스터펌프 가압펌프 펌프 메카니컬씰 임펠러',2032,null,'auto','펌프·전동기(부스터는 제어반·압력탱크 포함) 교체','펌프·전동기 부분품(메카니컬씰·베어링 등) 교체'],
+['저수조','급수설비','저수조 물탱크 수조',2033,null,'auto','수조 1개소 이상 교체·내부 전체 라이닝','크랙보수·수면계·맨홀뚜껑 등 부속품'],
+['급수관(강관)','급수설비','급수관 급수배관 수도배관',2031,null,'auto','수직배관 1개 라인·구분된 공간 수평배관 교체','일부분 교체·보수'],
+['가스배관','가스설비','가스배관 가스관',null,2032,'part','','부분수선'],
+['가스밸브','가스설비','가스밸브 차단밸브',null,2032,'part','','부분수선'],
+['배수펌프','배수설비','배수펌프 집수정 오수펌프 수중펌프',2035,null,'auto','펌프·전동기 1대 이상 교체','펌프·전동기 부분품 교체'],
+['오배수관(주철)','배수설비','오배수관 주철관 횡주관 배수관',null,2031,'part','','부분수선'],
+['오배수관(PVC)','배수설비','오배수관 PVC 입상관 배수관',null,2031,'part','','부분수선'],
+['환기팬','환기설비','환기팬 환풍기 배기팬',null,2031,'part','','부분수선(사무소·화장실 소형 환풍기 제외)'],
+['보일러','난방설비','보일러 버너',2039,null,'auto','보일러 1대 이상·버너·제어반 교체','세관·부속품 교체 등'],
+['아스팔트포장','옥외시설','아스팔트 포장 도로 차선',2034,2030,'both','단지 전체 재포장','구분된 공간 재포장·균열 보수'],
+['울타리','옥외시설','울타리 펜스 담장',2034,null,'auto','단지 전체 또는 구획된 울타리 전체 교체','일부분 교체·수리'],
+['어린이놀이시설','옥외시설','놀이터 놀이시설 미끄럼틀 그네 탄성포장',2034,2030,'both','놀이시설 전체·바닥 전체 교체','일부 수리'],
+['보도블록','옥외시설','보도블록 보도 블록 데크',2035,2030,'both','전체 교체','일부 수리'],
+['정화조','옥외시설','정화조',null,2036,'part','','부분수리(분뇨 수거·청소는 별도 사용료)'],
+['배수로 및 맨홀','옥외시설','배수로 맨홀 트렌치 우수관',null,2034,'part','','부분수리'],
+['현관입구·지하주차장 진입로 지붕','옥외시설','캐노피 진입로 지붕 현관지붕',2033,null,'auto','지붕 교체','일부 수리'],
+['자전거보관소','옥외시설','자전거',2033,null,'auto','보관소 교체','일부 수리'],
+['주차차단기','옥외시설','차단기 주차차단기 차량차단기 바리케이드',2033,null,'auto','차단기 교체','일부 수리'],
+['조경시설물','옥외시설','조경 조경시설물 파고라 벤치 정자',null,2035,'part','','부분수선(수목 관리는 제외)'],
+['안내표지판','옥외시설','표지판 안내판 동표시',null,2032,'part','','부분수선'],
+['방화문','피난시설','방화문 도어클로저',2033,null,'auto','방화문 교체(공용 방화문 도어클로저 전체 교체 포함)','개별 부품 수리'],
+].map((a,i)=>({id:'p'+i,n:a[0],g:a[1],k:a[2],f:a[3],p:a[4],t:a[5],fd:a[6],pd:a[7],plan:true}));
+const SP=[
+{id:'s_review',n:'장기수선계획 검토·조정 용역',g:'특수',k:'장기수선계획 검토 조정 용역'},
+{id:'s_fees',n:'장충금 공사 부대비용',g:'특수',k:'설계 감리 자문 안전관리비 기술지도 취득세 수수료 부대비용'},
+{id:'s_check',n:'법정검사·시설 청소·소화기 충약',g:'관리비',k:'검사 점검 소방점검 작동점검 종합점검 수질검사 저수조청소 물탱크청소 소화기 충약 냉난방 청소 놀이시설검사 전기안전'},
+{id:'s_safety',n:'건축물 안전점검·진단',g:'관리비',k:'안전점검 정밀안전 안전진단 건축물'},
+{id:'s_disaster',n:'재난·재해 예방',g:'관리비',k:'제설 염화칼슘 모래주머니 재난 재해 침수 폭설 차수판'},
+{id:'s_elevsvc',n:'승강기 유지보수 용역료·정기검사',g:'관리비',k:'승강기 유지보수 용역 정기검사 엘리베이터 점검료'},
+{id:'s_svc',n:'청소·경비·소독 용역',g:'관리비',k:'청소 경비 소독 방역 용역'},
+{id:'s_office',n:'사무용품·관리용품·공구',g:'관리비',k:'사무용품 복사지 토너 공구 관리용품 전구 형광등 소모품'},
+{id:'s_meter',n:'계량기 재검정·교체·수리',g:'특수',k:'계량기 수도계량기 전기계량기 검침 재검정'},
+{id:'s_notplan',n:'장기수선계획에 없는 공용시설 수선',g:'특수',k:''},
+{id:'s_private',n:'세대 내부(전유부분) 시설',g:'특수',k:'세대 세대내 집안 욕실 주방 베란다 발코니 세대배관'}
+];
+const ALL=[...I,...SP];
+const byId=id=>ALL.find(x=>x.id===id);
+const ELEV=['권상기','전동기','오일씰','포텐셜메타','브레이크','속도검출장치','베어링','메인쉬브','세컨쉬브','바빗메탈','와이어로프','카가이드','컴펜로프','인버터','PCB보드','마그네트','비상정지장치','엔코더','냉각팬','전자접촉기','전자릴레이','전원공급장치','파워팩','조속기','균형체인','도어모터','도어센서','카도어','싱크로벨트','도어씰','인터록','행거','도어스위치','도어슈','도어클러치'];
+let S={},step=0,hist=[];
+try{hist=JSON.parse(localStorage.getItem('acctHist')||'[]')}catch(e){}
+const card=document.getElementById('card');
+const norm=s=>s.replace(/\s/g,'').toLowerCase();
+function match(q){const nq=norm(q);if(!nq)return[];return ALL.map(x=>{let sc=0;for(const k of (x.n+' '+x.k).split(/\s+/)){if(k&&nq.includes(norm(k)))sc+=norm(k).length}return{x,sc}}).filter(o=>o.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,5).map(o=>o.x)}
+/* 단계 정의: 필요 없는 단계는 null */
+const needLoc=()=>{const it=byId(S.item);return it&&(it.plan||['s_notplan','s_meter'].includes(it.id))};
+const yearOf=()=>{const it=byId(S.item);if(!it||!it.plan)return null;if(it.t==='unit')return null;return S.scope==='부분'?it.p:(it.f??it.p)};
+const STEPS=[
+()=>({key:'q',type:'text'}),
+()=>({key:'item',type:'item'}),
+()=>needLoc()?{key:'loc',q:'어디에 있는 시설인가요?',o:[['공용','공용부분','2세대 이상이 함께 쓰는 배관·배선, 계량기 앞까지 포함'],['이음','전유부분과 공용부분의 이음부','관리규약 별표2: 공용으로 간주'],['전유','세대 전유부분','세대 단독 사용 부분, 계량기 이후 배관·배선']]}:null,
+()=>needLoc()&&S.loc!=='전유'?{key:'cause',q:'원인은 무엇인가요?',o:[['노후','노후·자연 고장','사용에 따른 마모, 내구연한 경과'],['사고','천재지변·원인 불명 사고',''],['과실','입주자등의 고의·과실','특정 세대 누수, 차량 파손 등']]}:null,
+()=>{const it=byId(S.item);if(!it||S.loc==='전유'||S.cause==='과실')return null;
+ if(it.plan&&(it.t==='auto'||it.t==='both'||it.t==='elev'))return{key:'scope',q:'공사 범위는 어디에 해당하나요?',h:'장기수선계획서 항목별 사용기준 기준',o:[['전면','전면교체·전면수리',it.fd],['부분','부분수선·부품 교체',it.pd]]};
+ if(it.id==='s_notplan'||it.id==='s_meter')return{key:'scope',q:'어떤 공사인가요?',o:[['부분','수리·부품 교체·보수',''],['전면','전체 교체·신설·개량','']]};
+ if(it.plan&&it.t==='part'){S.scope='부분'}if(it.plan&&it.t==='unit'){S.scope='전면'}return null},
+()=>{const it=byId(S.item);return it&&it.t==='elev'&&S.scope==='부분'&&S.cause!=='과실'&&S.loc!=='전유'?{key:'elev',q:'교체 부품이 장기수선계획서 승강기 부품 목록(p.14)에 있나요?',h:'목록: '+ELEV.join(', '),o:[['Y','네, 목록에 있는 부품',''],['N','아니요 (버튼·램프·조명 등 소모품)','']]}:null},
+()=>{const y=yearOf();if(!y||y<=Y||S.loc==='전유'||S.cause==='과실')return null;if(byId(S.item).t==='elev'&&S.scope==='부분')return null;return{key:'when',q:`계획상 수선예정연도는 ${y}년입니다. 언제 집행하나요?`,o:[['now',`올해(${Y}년) 집행 — 예정연도 전`,''],['due',`${y}년 이후 예정대로 집행`,'']]}},
+()=>S.loc==='전유'||S.cause==='과실'||S.item==='s_private'?null:{key:'amt',type:'amt'},
+()=>{const it=byId(S.item);if(!it||!it.plan||S.loc==='전유'||S.cause==='과실')return null;const y=yearOf();const early=(y&&y>Y&&S.when==='now')||it.t==='unit';return early?{key:'urg',q:'긴급공사에 해당하나요?',h:'갑작스런 고장·파손으로 2차 피해가 우려되거나 즉시 보수가 불가피한 경우(계획서 긴급공사 대상 기준)',o:[['Y','네, 긴급합니다',''],['N','아니요','']]}:null}
+];
+function nextStep(){step++;while(step<STEPS.length&&!STEPS[step]())step++;render()}
+function prevStep(){do{step--}while(step>0&&!STEPS[step]());const k=STEPS[step]()?.key;if(k)delete S[k];render()}
+function prog(){const n=STEPS.length;return'<div class="prog">'+Array.from({length:n},(_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')+'</div>'}
+function render(){
+ if(step>=STEPS.length)return result();
+ const s=STEPS[step]();let h=prog();
+ if(s.type==='text'){h+=`<p class="q">어떤 지출인가요?</p><p class="hint">공사·구입·용역 내용을 짧게 적어 주세요.</p><form id="f"><input type="text" id="q" placeholder="예: 급수펌프 메카니컬씰 교체" autocomplete="off"><div class="row"><button class="btn" id="nx">다음</button></div></form><div class="ex">예시: <button data-e="급수펌프 메카니컬씰 교체">급수펌프 메카니컬씰 교체</button> <button data-e="보안등 안정기 교체">보안등 안정기 교체</button> <button data-e="승강기 도어모터 교체">승강기 도어모터 교체</button> <button data-e="저수조 청소">저수조 청소</button></div>`;
+  card.innerHTML=h;const q=document.getElementById('q');q.value=S.q||'';q.focus();
+  card.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{q.value=b.dataset.e});
+  document.getElementById('f').onsubmit=e=>{e.preventDefault();if(!q.value.trim())return;S={q:q.value.trim()};nextStep()};return}
+ if(s.type==='item'){const c=match(S.q);
+  h+=`<p class="q">어느 시설·항목에 해당하나요?</p><p class="hint">입력: “${esc(S.q)}”${c.length?' — 가장 가까운 항목부터 보여 드립니다.':' — 맞는 항목을 찾지 못했습니다. 목록에서 고르거나 AI 찾기를 써 보세요.'}</p><div class="opts">`+
+  c.map(x=>`<button class="opt" data-v="${x.id}"><b>${esc(x.n)}<span class="tag">${esc(x.g)}</span></b>${x.plan?`<small>장기수선계획 항목${x.f?` · 전면 예정 ${x.f}년`:''}${x.p?` · 부분 예정 ${x.p}년`:''}</small>`:''}</button>`).join('')+
+  `<button class="opt" data-v="s_notplan"><b>장기수선계획에 없는 공용시설 수선</b><small>경비실·관리사무소·경로당 설비, 우편함, 분리수거장 등</small></button></div>
+  <p class="hint" style="margin-top:14px">전체 목록에서 직접 선택</p><select id="sel"><option value="">— 선택 —</option>${ALL.map(x=>`<option value="${x.id}">${esc(x.g)} · ${esc(x.n)}</option>`).join('')}</select>
+  <div class="row"><button class="btn g" id="bk">이전</button><button class="btn g" id="ai" hidden>AI로 항목 찾기</button><span id="aim" class="hint" style="margin:0"></span></div>`;
+  card.innerHTML=h;card.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{S.item=b.dataset.v;nextStep()});
+  document.getElementById('sel').onchange=e=>{if(e.target.value){S.item=e.target.value;nextStep()}};
+  document.getElementById('bk').onclick=prevStep;aiSetup();return}
+ if(s.type==='amt'){h+=`<p class="q">금액은 얼마인가요?</p><p class="hint">부가가치세 별도(공급가액) 기준. 견적 전이면 비워 두세요.</p><form id="f"><input type="number" id="a" inputmode="numeric" min="0" step="1000" placeholder="예: 850000"><p class="hint" id="ah" style="margin-top:6px"></p><div class="row"><button type="button" class="btn g" id="bk">이전</button><button class="btn">다음</button></div></form>`;
+  card.innerHTML=h;const a=document.getElementById('a'),ah=document.getElementById('ah');a.focus();a.oninput=()=>{ah.textContent=a.value?won(+a.value):''};
+  document.getElementById('bk').onclick=prevStep;document.getElementById('f').onsubmit=e=>{e.preventDefault();S.amt=a.value===''?null:+a.value;nextStep()};return}
+ h+=`<p class="q">${esc(s.q)}</p>${s.h?`<p class="hint">${esc(s.h)}</p>`:''}<div class="opts">`+s.o.map(o=>`<button class="opt" data-v="${o[0]}"><b>${esc(o[1])}</b>${o[2]?`<small>${esc(o[2])}</small>`:''}</button>`).join('')+`</div><div class="row"><button class="btn g" id="bk">이전</button></div>`;
+ card.innerHTML=h;card.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{S[s.key]=b.dataset.v;nextStep()});document.getElementById('bk').onclick=prevStep}
+let sampleFn=null;
+async function aiSetup(){const b=document.getElementById('ai');if(!b)return;if(!sampleFn&&window.claude?.use){try{sampleFn=await claude.use('sample')}catch(e){}}if(!sampleFn||!document.body.contains(b))return;b.hidden=false;
+ b.onclick=async()=>{const m=document.getElementById('aim');b.disabled=true;m.textContent='찾는 중…';
+  try{const list=ALL.map(x=>`${x.id}: ${x.g} / ${x.n}`).join('\n');
+   const r=await sampleFn.json(`공동주택(아파트) 관리사무소 지출 항목을 아래 시설 목록 중 하나에 매칭하세요. 확실하지 않으면 id를 "none"으로 하세요.\n지출 항목: ${S.q}\n목록:\n${list}\nJSON으로만 답하세요: {"id":"...","reason":"한국어 한 문장"}`,{modelTier:'quick'});
+   const it=r&&byId(r.id);if(it){m.textContent='';const o=document.createElement('button');o.className='opt';o.style.marginTop='10px';o.innerHTML=`<b>AI 제안: ${esc(it.n)}</b><small>${esc(r.reason||'')}</small>`;o.onclick=()=>{S.item=it.id;nextStep()};b.parentNode.after(o)}else m.textContent='AI도 확실한 항목을 찾지 못했습니다. 판단유보로 보고 소장님이 직접 고르세요.'}
+  catch(e){m.textContent=e&&e.code==='not_granted'?'AI 사용이 허용되지 않았습니다.':'AI 찾기에 실패했습니다.';b.disabled=false}}}
+/* ---------- 판정 ---------- */
+const L={
+ law30:'공동주택관리법 제30조②(장충금 사용은 장기수선계획에 따름)',
+ r31:'시행령 제31조⑤(사용계획서 작성 후 입주자대표회의 의결)',
+ r25a:'시행령 제25조①3호가목(장충금 공사: 입주자대표회의 선정·관리주체 집행)',
+ r25b:'시행령 제25조①1호가목(수선·유지 공사: 관리주체 선정·집행)',
+ b2_9:'시행령 [별표2] 제9호 수선유지비',
+ b2_5:'시행령 [별표2] 제5호 승강기유지비',
+ k61:'관리규약 제61조②(별지 제12호 사용계획서, 입찰공고 전 의결)',
+ k70:'관리규약 제70조①·[별표2](전유부분은 입주자등 부담)',
+ k25:'관리규약 제25조(입주자등의 고의·과실 훼손 시 원상회복·비용 부담)',
+ plan11:'장기수선계획서 총론(별표1 항목이라도 단순 소모성부품은 관리주체 판단으로 수선유지비)',
+ planItem:'장기수선계획서 Ⅵ 공사종별 상세내역 “장기수선충당금 & 수선유지비 사용기준”',
+ small:'장기수선계획서 총론 소액지출(1회 500만원 VAT 별도·연 5,000만원, 입대의 의결 후 사용, 차기 조정 시 반영)',
+ urgent:'장기수선계획서 총론 긴급공사(금액 제한 없음, 입대의 의결 또는 선조치 후 추인, 차기 조정 시 반영)',
+ lh:'LH 2025 장기수선계획 실무 가이드라인(부분수선: 계획 미반영 시 수선유지비 집행 가능, 질의회신 ⑯)',
+ law29:'공동주택관리법 제29조③(수시조정: 전체 입주자 과반수 서면동의)',
+ sel:'사업자 선정지침 [별표2] 제6호(500만원 이하 VAT 제외·2인 이상 견적 시 수의계약)'
+};
+const P={
+ lt:['장기수선충당금 사용계획서 작성(관리규약 별지 제12호, 시행령 제31조⑤ 6개 사항)','입찰공고 전 입주자대표회의 의결 — 구성원 5명 중 3명 이상 찬성(시행령 제14조①)','사업자 선정: 입주자대표회의 선정·관리주체 집행. 500만원(VAT 제외) 이하는 2인 이상 견적 수의계약 가능, 초과는 경쟁입찰','장충금 별도계좌에서 지급(회계처리기준 제24조①), 장기수선공사 관리대장·이력 기록','결산 시 보고, 매년 3월 말까지 적립·사용현황 공개(별지 제6호) — 동별 게시판 5곳 + 인천시 공동주택종합포털(on-apt)'],
+ sy:['당해 연도 수선유지비 예산 잔액 확인(관리규약 제60조①, 회계처리기준 제26조①)','관리주체가 사업자 선정·집행. 500만원(VAT 제외) 이하는 2인 이상 견적 수의계약','지출결의서·적격증빙 첨부(회계처리기준 제17조)','관리비 부과: 주택공급면적 배분(관리규약 [별표5] 제9호)','예산 부족 시 예비비 사용은 입대의 의결 후 부과명세서 별도 기재(관리규약 제62조⑥)'],
+ hd:['입주자대표회의 안건 상정(관리규약 제37조·제38조④4호), 비용추계서 첨부','아래 “추천 처리”와 대안 중 하나로 의결 — 구성원 5명 중 3명 이상 찬성','장충금으로 결정 시: 사용계획서(별지 제12호) 의결, 차기 장기수선계획 조정 시 반영','계획 수시조정이 필요하면 전체 입주자 과반수 서면동의(별지 제12-2호) [확인 필요: 입주자 수]']
+};
+function decide(){
+ const it=byId(S.item),r={v:'hd',acct:'',lead:'',why:[],law:[],chk:[],rec:'',alt:[]};const amt=S.amt,y=yearOf();
+ r.why.push(`항목: ${it.n}${it.plan?' (장기수선계획 항목)':''}`);if(S.loc)r.why.push('위치: '+({공용:'공용부분',이음:'전유·공용 이음부',전유:'전유부분'}[S.loc]));if(S.cause)r.why.push('원인: '+({노후:'노후·자연 고장',사고:'천재지변·원인 불명 사고',과실:'입주자등 고의·과실'}[S.cause]));if(S.scope&&it.t==='auto')r.why.push('범위: '+(S.scope==='부분'?'부분수선·부품 교체':'전면교체·전면수리'));
+ if(S.loc==='전유'||it.id==='s_private'){Object.assign(r,{v:'ex',acct:'관리비 외 — 해당 세대 부담',lead:'세대 전유부분은 입주자등이 직접 관리·부담합니다. 관리비나 장충금으로 집행하지 않습니다.'});r.law.push(L.k70);r.chk=['세대에 수리 책임 안내','다른 세대·공용부분 피해가 있으면 관리규약 제25조②에 따라 배상 협조 요청','관리주체가 선조치한 경우 비용 청구·구상 근거 서류 보관'];return r}
+ if(S.cause==='과실'){Object.assign(r,{v:'ex',acct:'관리비 외 — 원인자(입주자등) 부담',lead:'입주자등의 고의·과실로 훼손된 경우 원상회복 비용을 원인자가 부담합니다.'});r.law.push(L.k25);r.chk=['원인자 확인·사진 등 증빙 확보','견적 후 원인자에게 비용 청구(관리주체가 선시공하면 미수금 처리 후 회수)','회수 불능 시 처리방법은 입대의 의결 [확인 필요]'];return r}
+ if(S.loc==='이음')r.why.push('전유·공용 이음부는 공용으로 간주(관리규약 [별표2] 3·4호)');
+ const SYv=(sub,lead)=>Object.assign(r,{v:'sy',acct:'수선유지비 › '+sub,lead});
+ const LTv=lead=>Object.assign(r,{v:'lt',acct:'장기수선충당금 (부채: 장기수선충당금 차감, 장기수선충당예치금 출금)',lead});
+ switch(it.id){
+ case 's_review':LTv('장기수선계획 검토·조정 비용은 계획서 옥외부대시설 12) 항목(3년 주기)으로 반영되어 있어 장충금으로 집행합니다.');r.law.push(L.law30,L.r31,L.planItem);break;
+ case 's_fees':r.lead='장충금 공사에 수반되는 설계·감리·자문·안전관리비·세금 등은 계획서 소액지출 기준에 근거가 있습니다. 소액지출 규정 적용 건이므로 입대의 의결이 필요합니다.';r.rec='장기수선충당금(소액지출) — 본 공사 사용계획서에 포함하여 함께 의결 권장';r.alt=['본 공사가 수선유지비 공사라면 부대비용도 수선유지비'];r.law.push(L.small,L.law30);break;
+ case 's_check':SYv('시설유지비','법정검사·점검, 저수조 청소·수질검사, 소화기 충약, 냉난방시설 청소 등은 수선유지비의 제반 검사비·보수유지비입니다.');r.law.push(L.b2_9+' 나목',L.r25b);break;
+ case 's_safety':SYv('안전점검비','건축물 안전점검 비용은 수선유지비(안전점검비)로 처리합니다.');r.law.push(L.b2_9+' 다목',L.r25b);break;
+ case 's_disaster':SYv('재해예방비','재난·재해 예방 비용은 수선유지비(재해예방비)로 처리합니다.');r.law.push(L.b2_9+' 라목');break;
+ case 's_elevsvc':Object.assign(r,{v:'gm',acct:'승강기유지비',lead:'승강기 유지보수 용역료(일반계약 POG)는 승강기유지비입니다. 정기검사 수수료도 실무상 승강기유지비로 처리합니다.'});r.law.push(L.b2_5,L.r25b);r.chk=['일반계약(POG)이므로 부품비는 별도 청구됨: 부품 교체 건은 항목별로 다시 판별','검사 수수료 계정은 예산 편성 시 확정 [확인 필요]'];return r;
+ case 's_svc':Object.assign(r,{v:'gm',acct:'청소비 / 경비비 / 소독비 (용역 종류별)',lead:'용역 금액은 각 비목으로 처리합니다. 수선유지비나 장충금이 아닙니다.'});r.law.push('시행령 [별표2] 제2~4호',L.r25b);r.chk=['계약서상 월 용역대금 확인','관리규약 [별표5]에 따라 주택공급면적 배분'];return r;
+ case 's_office':Object.assign(r,{v:'gm',acct:'일반관리비 › 제사무비 또는 관리용품구입비',lead:'사무용품은 제사무비, 관리용 공구·소모품은 관리용품구입비입니다. 수선용 자재를 비축하면 재고자산(수선용자재)으로 두었다가 사용 시 수선유지비로 대체합니다.'});r.law.push('시행령 [별표2] 제1호 나·사목','회계처리기준 제31조(재고자산)');r.chk=['적격증빙 수취(3만원 이하 영수증 가능, 회계처리기준 제17조 7호)','예산 과목 확인'];return r;
+ case 's_meter':if(S.scope==='부분'){SYv('수선비','계량기 수리는 수선유지비로 처리합니다(관리규약 제89조③).');r.law.push('관리규약 제89조③',L.b2_9)}else{r.lead='관리규약 제89조③은 계량기 교체를 “장기수선계획에 따른 장충금”으로 정하지만, 현행 장기수선계획서에는 계량기 항목이 없습니다.';r.rec='공급자(수도사업소·한전) 소유 여부 먼저 확인 → 단지 소유면 장기수선계획 반영 후 장충금';r.alt=['반영 전 긴급 교체가 필요하면 소액지출 규정(500만원 이하) 검토'];r.law.push('관리규약 제89조③',L.law30)}break;
+ case 's_notplan':if(S.scope==='부분'){SYv('수선비','장기수선계획에서 제외된 공용부분의 수선·보수는 수선유지비입니다.');r.law.push(L.b2_9+' 가목',L.r25b)}else{r.lead='장기수선계획에 없는 시설의 전체 교체·신설·개량은 장충금을 바로 쓸 수 없고(법 제30조②), 수선유지비 범위(수선·보수)인지도 따져 봐야 합니다.';r.rec='소액이면 수선유지비(예산 범위) / 큰 금액이면 장기수선계획에 항목 신설(수시조정) 후 장충금';r.alt=['계획서 소액지출 규정(500만원 이하)으로 장충금 사용 — 입대의 의결','관리용 비품이면 유형자산 취득 승인(회계처리기준 제34조)'];r.law.push(L.law30,L.law29,L.small)}break;
+ }
+ if(!it.plan){if(!r.chk.length)r.chk=P[r.v]||[];return r}
+ /* 장기수선계획 항목 */
+ r.law.push(L.planItem);
+ if(it.t==='elev'&&S.scope==='부분'){
+  if(S.elev==='Y'){LTv('승강기 부품은 구분이 어려워 계획서 총론(p.14)에서 목록 부품의 보수를 장충금으로 하도록 정하고 있습니다.');r.law.push('장기수선계획서 총론 p.14(승강기 부품 장충금 보수 목록, 부품교체 공사비는 장충금·유지보수비는 관리비)',L.law30,L.r31)}
+  else{Object.assign(r,{v:'gm',acct:'승강기유지비',lead:'목록에 없는 소모성 부품은 승강기유지비(일반계약 POG의 별도 부품비)로 처리합니다.'});r.law.push(L.b2_5,L.plan11);r.chk=['승강기유지비 예산 잔액 확인','관리주체가 사업자 선정·집행(시행령 제25조①1호가목) — 유지보수 업체 부품 견적 확인','지출결의서·적격증빙 첨부(회계처리기준 제17조)']}
+  if(!r.chk.length)r.chk=P[r.v];addAmt(r);return r}
+ const partial=S.scope==='부분';
+ if(it.t==='auto'&&partial){
+  if(amt!=null&&amt<=5e6){SYv('수선비',`${jo(it.n,'은','는')} 계획서에 전면교체만 있고 부분수선이 없어 “전면교체 이외 보수는 자율 결정” 대상입니다. 단지 기준(500만원 이하 부분품 교체)에 따라 수선유지비로 처리합니다.`);r.law.push(L.plan11,L.lh,L.b2_9+' 가목',L.r25b)}
+  else{r.lead=amt==null?'금액을 모르면 단지 기준(부분품 교체 500만원 이하 수선유지비)을 적용할 수 없어 판단을 보류합니다.':`부분품 교체이지만 ${won(amt)}으로 단지 기준 500만원(VAT 별도)을 넘습니다. 소액지출(1회 500만원) 한도도 넘으므로 장충금을 바로 쓸 수도 없습니다.`;
+   r.rec=amt==null?'견적 받은 뒤 다시 판별':'수선유지비(예산 잔액·예비비 확인) 집행을 우선 검토';r.alt=['교체 범위가 사실상 전면교체 최소단위 이상이면 “전면교체”로 다시 판별','장기수선계획 수시조정으로 부분수선 항목 신설 후 장충금'];r.law.push(L.plan11,L.lh,L.small)}
+  r.chk=P[r.v];addAmt(r);return r}
+ /* 전면 또는 계획상 부분수선 */
+ const kind=it.t==='unit'?'최소단위 교체(전면교체)':partial?'계획상 부분수선':'전면교체·전면수리';
+ r.why.push(`범위: ${kind}`);
+ if(it.t==='unit'){r.lead=`${jo(it.n,'은','는')} 최소단위가 1개라 일부 교체도 전면교체에 해당합니다. 계획서는 이런 소액 다수 항목을 “장기수선공사 관리대장 기록 후 소액지출로 선처리”하도록 정하고 있습니다.`;r.rec='장기수선충당금(소액지출) — 관리대장 기록, 입대의 의결';if(amt!=null&&amt>5e6)r.alt.push('500만원 초과: 소액지출 불가 → 긴급공사 해당 여부 또는 수시조정 검토');if(S.urg==='Y')r.alt.push('긴급공사 절차(선조치 후 입대의 추인)도 가능');r.law.push(L.small,L.law30);r.chk=P.hd;addAmt(r);return r}
+ if(y&&y<=Y||S.when==='due'){LTv(`${it.n} ${jo(kind,'은','는')} 장기수선계획에 반영된 공사입니다(수선예정 ${y}년${y>Y?', 예정연도에 집행':''}).`);r.law.push(L.law30,L.r31,L.k61,L.r25a);if(partial)r.why.push('계획서에 부분수선이 들어 있는 항목 → 부분수선도 장충금');r.chk=P.lt;addAmt(r);return r}
+ /* 예정연도 전 조기 집행 */
+ r.why.push(`계획 예정연도 ${y}년 전 조기 집행`);
+ if(S.urg==='Y'){r.lead=`계획 예정연도(${y}년) 전이지만 긴급공사 대상이면 계획서 긴급공사 절차로 장충금을 쓸 수 있습니다. 단지가 계획서 규정을 근거로 쓰는 것이므로 의결이 필요합니다.`;r.rec='장기수선충당금(긴급공사 절차) — 입대의 의결, 불가하면 통신매체 보고 후 선조치·추인';r.alt=['차기 장기수선계획 조정 시 반영'];r.law.push(L.urgent,L.law30)}
+ else if(amt!=null&&amt<=5e6){r.lead=`계획 예정연도(${y}년) 전 집행이고 ${won(amt)}이므로 계획서 소액지출 규정 적용 대상입니다.`;r.rec='장기수선충당금(소액지출) — 입대의 의결, 연간 누계 5,000만원 이내 확인';r.alt=['부분품 교체에 가까우면 수선유지비'];r.law.push(L.small,L.law30)}
+ else{r.lead=`계획 예정연도(${y}년) 전 집행이고 ${amt==null?'금액 미정':won(amt)+'으로 소액지출 한도 초과'}입니다. 계획 조정 없이 장충금을 쓰면 법 제30조② 위반 소지가 있습니다.`;r.rec='장기수선계획 수시조정(전체 입주자 과반수 서면동의) 후 장충금';r.alt=['긴급공사 요건이 되면 긴급공사 절차','예정연도까지 수선유지비로 응급 수리'];r.law.push(L.law29,L.law30,L.r31)}
+ r.chk=P.hd;addAmt(r);return r}
+function addAmt(r){if(S.amt!=null)r.why.push(`금액: ${won(S.amt)} (VAT 별도)`);if(S.amt!=null&&S.amt>5e6&&r.v!=='ex')r.chk=[...r.chk,'500만원 초과 — 경쟁입찰 대상(사업자 선정지침), 입대의 의결 사항 여부 확인']}
+const VN={lt:['장기수선충당금','c-lt'],sy:['수선유지비','c-sy'],gm:['관리비(다른 비목)','c-gm'],hd:['판단유보','c-hd'],ex:['관리비 외','c-ex']};
+function result(){const r=decide();const [vn,vc]=VN[r.v];const it=byId(S.item);
+ if(r.v==='sy'&&r.acct.startsWith('수선유지비'))r.chk=r.chk.length?r.chk:P.sy;if(r.v==='sy'&&!r.chk.length)r.chk=P.sy;
+ card.innerHTML=prog()+`<div class="verdict"><span class="stamp ${vc}">${vn}</span><div class="acct">${r.acct?`세부계정<br><b>${esc(r.acct)}</b>`:''}${r.rec?`추천 처리<br><b>${esc(r.rec)}</b>`:''}</div></div>
+ <p class="lead"><b>“${esc(S.q)}”</b> — ${esc(r.lead)}</p>
+ ${r.alt.length?`<h3>대안</h3><ul>${r.alt.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+ <h3>판정 경로</h3><ul>${r.why.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ <h3>근거</h3><ul>${[...new Set(r.law)].map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ <h3>필요한 절차</h3><ul class="chk">${r.chk.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ ${r.v==='hd'?'<p class="warn">판단유보는 “모른다”가 아니라 입주자대표회의 의결이나 소장님 판단이 필요하다는 뜻입니다. 위 추천과 대안을 안건지에 그대로 쓸 수 있습니다.</p>':''}
+ <div class="row"><button class="btn" id="cp">기안용 문구 복사</button><button class="btn g" id="re">새 항목 판별</button><button class="btn g" id="bk">이전</button><span class="hint" id="cm" style="margin:0"></span></div>`;
+ const txt=`[계정 판별] ${S.q}\n판정: ${vn}${r.acct?' / '+r.acct:''}${r.rec?'\n추천: '+r.rec:''}\n사유: ${r.lead}\n근거: ${[...new Set(r.law)].join('; ')}`;
+ document.getElementById('cp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);document.getElementById('cm').textContent='복사했습니다'}catch(e){document.getElementById('cm').textContent='복사가 막혔습니다'}};
+ document.getElementById('re').onclick=()=>{S={};step=0;render()};document.getElementById('bk').onclick=prevStep;
+ const last=hist[0];if(!last||last.q!==S.q||last.v!==vn){hist.unshift({d:new Date().toLocaleDateString('ko-KR'),q:S.q,v:vn,a:r.acct||r.rec,amt:S.amt});hist=hist.slice(0,20);try{localStorage.setItem('acctHist',JSON.stringify(hist))}catch(e){}}
+ renderHist()}
+function renderHist(){const el=document.getElementById('hist');if(!hist.length){el.innerHTML='';return}
+ el.innerHTML=`<h2>최근 판별 (이 브라우저에만 저장)</h2><table class="stack"><thead><tr><th>날짜</th><th>항목</th><th>판정</th><th>계정·처리</th></tr></thead><tbody>${hist.map(h=>`<tr><td>${esc(h.d)}</td><td>${esc(h.q)}${h.amt!=null?` <span class="tag">${esc(won(h.amt))}</span>`:''}</td><td>${esc(h.v)}</td><td>${esc(h.a||'')}</td></tr>`).join('')}</tbody></table><div class="row"><button class="btn g" id="clr">기록 지우기</button></div>`;
+ document.getElementById('clr').onclick=()=>{hist=[];try{localStorage.removeItem('acctHist')}catch(e){}renderHist()}}
+render();renderHist();
+}
+</script>
+</body>
+</html>
